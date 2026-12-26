@@ -3,12 +3,14 @@ on: {push: {branches: [mac-check]}}
 permissions: {contents: read}
 jobs:
   test:
-    strategy: {fail-fast: false, matrix: {ref: [HEAD, d7aa660f760c4d234bd08fb8f72c8cb300f33085]}}
-    runs-on: macos-26
+    strategy: {fail-fast: false, matrix: {os: [macos-15, macos-26], ref: [HEAD, d7aa660f760c4d234bd08fb8f72c8cb300f33085]}}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
+      - run: |
+          x=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); sudo xcode-select -s "$x"; xcodebuild -version
       - run: git checkout -q ${{ matrix.ref }} && make bootstrap
       - run: make test
       - run: "dist/clot record --again; echo exit $?; dist/clot mcp --again </dev/null; echo exit $?"
