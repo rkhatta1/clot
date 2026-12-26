@@ -239,7 +239,10 @@ static void Sample(Recorder *r) {
     // Without click access, follow attention: a pointer that travelled and then
     // came to rest gets the same zoom, but no ring, because no click was seen.
     double now = Now();
-    if (hypot(l->x - r->restX, l->y - r->restY) > .012) {
+    if (r->restX < 0) { // the first sighting is a starting point, not a movement
+        r->restX = r->focusX = l->x;
+        r->restY = r->focusY = l->y;
+    } else if (hypot(l->x - r->restX, l->y - r->restY) > .012) {
         if (hypot(l->x - r->focusX, l->y - r->focusY) > .10) r->moved = true;
         r->restX = l->x;
         r->restY = l->y;
@@ -343,7 +346,7 @@ static char *Begin(Recorder *r) {
     }
     if (r->s.human) r->input = InputOpen();
     InputClicked(r->input); // forget anything queued before the take
-    r->aimX = r->aimY = r->focusX = r->focusY = -1;
+    r->aimX = r->aimY = r->focusX = r->focusY = r->restX = r->restY = -1;
     r->zoom.value = 1;
     r->clickTime = r->zoomTime = -100;
     r->start = r->lastCheck = r->restTime = Now();

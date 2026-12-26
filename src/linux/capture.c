@@ -18,7 +18,7 @@ struct Capture {
     Grant *grant;
     double cx, cy, first, last, gap;
     struct spa_region region;
-    long frames;
+    long frames, seen, inside; // cursor metadata: buffers carrying it, and with the pointer over the source
     char *failure;
     uint64_t mods[4][64];
     int nmods[4];
@@ -103,6 +103,8 @@ static void Process(void *data) {
         struct spa_meta_cursor *cursor = spa_buffer_find_meta_data(s, SPA_META_Cursor, sizeof *cursor);
         if (cursor) {
             c->pointer = spa_meta_cursor_is_valid(cursor);
+            c->seen++;
+            c->inside += c->pointer;
             if (c->pointer) {
                 c->cx = cursor->position.x;
                 c->cy = cursor->position.y;
@@ -244,6 +246,8 @@ char *CaptureFailure(Capture *c) {
 void CaptureClose(Capture *c) {
     if (!c) return;
     pw_thread_loop_lock(c->loop);
+    if (g_getenv("CLOT_DEBUG"))
+        fprintf(stderr, "clot: %ld frames, pointer metadata in %ld, over the source in %ld\n", c->frames, c->seen, c->inside);
     if (c->latest) pw_stream_queue_buffer(c->stream, c->latest);
     c->latest = NULL;
     if (c->stream) pw_stream_destroy(c->stream);

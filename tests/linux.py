@@ -88,6 +88,8 @@ if __name__ == "__main__":
             "cpu": dict(env={"CLOT_ENCODER": "libx264"}, fps=30),
         }
         for name, args in cases.items():
+            if sys.argv[2:] and name not in sys.argv[2:]:
+                continue
             r, v = take(node, folder, f"{name}.mp4", **args)
             if args.get("audio"):
                 assert v["audio"]["codec_name"] == "aac" and abs(float(v["audio"]["duration"]) - r["duration_s"]) < .1, v

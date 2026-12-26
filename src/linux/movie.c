@@ -20,13 +20,36 @@ struct Movie {
     int width, height, fps;
     int64_t audioAt, sent;
     bool header;
+    // A congested disk can block a write for seconds. Packets wait in memory on
+    // this queue, so the camera and the encoder never wait for the disk.
+    GThread *writer;
+    GAsyncQueue *queue;
+    int64_t queued;    // bytes, atomic
+    int writeError;    // atomic
 };
+static char Finished;  // queue sentinel
 
 static bool Fail(Movie *m, const char *what, int rc) {
     char why[128] = "";
     if (rc < 0) av_strerror(rc, why, sizeof why);
     if (!m->stats.failure[0]) g_snprintf(m->stats.failure, sizeof m->stats.failure, "%s%s%s", what, rc < 0 ? ": " : "", why);
     return false;
+}
+
+static gpointer Write(gpointer data) {
+    Movie *m = data;
+    void *item;
+    while ((item = g_async_queue_pop(m->queue)) != &Finished) {
+        AVPacket *p = item;
+        int64_t size = p->size;
+        if (!g_atomic_int_get(&m->writeError)) {
+            int rc = av_interleaved_write_frame(m->file, p);
+            if (rc < 0) g_atomic_int_set(&m->writeError, rc);
+        }
+        av_packet_free(&p);
+        __atomic_fetch_sub(&m->queued, size, __ATOMIC_RELAXED);
+    }
+    return NULL;
 }
 
 static AVCodecContext *Open(const char *name, int w, int h, int fps, AVBufferRef **device) {
@@ -158,8 +181,10 @@ Movie *MovieOpen(const Settings *s, const char *vendor, Audio *audio) {
     av_dict_set(&o, "movflags", "+faststart", 0);
     rc = avformat_write_header(m->file, &o);
     av_dict_free(&o);
-    if (rc < 0) Fail(m, "MP4", rc);
-    else m->header = true;
+    if (rc < 0) return Fail(m, "MP4", rc), m;
+    m->header = true;
+    m->queue = g_async_queue_new();
+    m->writer = g_thread_new("clot-writer", Write, m);
     return m;
 }
 MovieStats *MovieInfo(Movie *m) { return &m->stats; }
@@ -173,7 +198,12 @@ static bool Drain(Movie *m, AVCodecContext *c, AVStream *stream) {
         }
         av_packet_rescale_ts(m->packet, c->time_base, stream->time_base);
         m->packet->stream_index = stream->index;
-        if ((rc = av_interleaved_write_frame(m->file, m->packet)) < 0) return Fail(m, "Could not write the movie", rc);
+        AVPacket *own = av_packet_alloc();
+        av_packet_move_ref(own, m->packet);
+        int64_t held = __atomic_add_fetch(&m->queued, own->size, __ATOMIC_RELAXED);
+        g_async_queue_push(m->queue, own);
+        if (held > 512 << 20) return Fail(m, "The disk is too slow to save this recording", 0);
+        if ((rc = g_atomic_int_get(&m->writeError)) < 0) return Fail(m, "Could not write the movie", rc);
     }
     return rc == AVERROR(EAGAIN) || rc == AVERROR_EOF ? true : Fail(m, "Encoder", rc);
 }
@@ -234,7 +264,16 @@ bool MovieAudio(Movie *m, long untilFrame) {
     return !m->stats.failure[0];
 }
 
+static void Join(Movie *m) {
+    if (!m->writer) return;
+    g_async_queue_push(m->queue, &Finished);
+    g_thread_join(m->writer);
+    g_async_queue_unref(m->queue);
+    m->writer = NULL;
+}
+
 static void Free(Movie *m) {
+    Join(m);
     if (m->file) {
         if (m->file->pb) avio_closep(&m->file->pb);
         avformat_free_context(m->file);
@@ -257,6 +296,8 @@ bool MovieFinish(Movie *m, char **path, bool *recovered) {
             Drain(m, m->sound, m->soundStream);
         }
     }
+    Join(m);
+    if (m->writeError < 0) Fail(m, "Could not write the movie", m->writeError);
     int rc = m->header ? av_write_trailer(m->file) : 0;
     if (rc < 0) Fail(m, "Could not finish the movie", rc);
     if (!m->stats.written) Fail(m, "No frames were recorded", 0);

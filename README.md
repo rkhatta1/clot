@@ -14,6 +14,8 @@ A native screen studio for humans and coding agents.</p>
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-26282d?style=flat-square&amp;labelColor=18191b"></a>
 </p>
 
+> **On Linux?** This fork adds a native Wayland backend. [Start here](#linux-wayland).
+
 ## Quickstart
 
 [clot v0.3.0](https://github.com/isthisben/clot/releases/tag/v0.3.0) adds
@@ -63,6 +65,17 @@ claude mcp add --transport stdio clot -- "$PWD/dist/clot" mcp
 | Compositor | Metal | OpenGL ES 3 |
 | Encoder | VideoToolbox | VA-API or NVENC, x264 on the CPU as a last resort |
 | Sound | ScreenCaptureKit | PipeWire: the default output, the default microphone, or both |
+
+Measured on Pop!_OS 24.04 with COSMIC, an Intel iGPU and an RTX 4060 laptop, recording
+1080p60 H.264 from a generated 1920 × 1200 picture for eight seconds each. 100% is one core.
+
+| Encoder | CPU | Resident memory | Its own share (PSS) |
+| --- | ---: | ---: | ---: |
+| VA-API (Intel) | 12.7% | 164 MiB | 75 MiB |
+| NVENC (NVIDIA) | 19.2% | 312 MiB | 214 MiB |
+
+Tested on COSMIC only so far. GNOME and KDE offer the same portal, but nobody has
+tried them yet. Reports are welcome.
 
 **What differs**
 

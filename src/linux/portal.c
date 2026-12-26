@@ -46,7 +46,7 @@ static GVariant *Ask(const char *method, const char *session, const char *parent
                    : parent   ? g_variant_new("(osa{sv})", session, parent, options)
                               : g_variant_new("(oa{sv})", session, options);
     g_autoptr(GError) issue = NULL;
-    g_autoptr(GVariant) handle = g_dbus_connection_call_sync(Bus(), BUS, PATH, CAST, method, args, NULL, 0, 10000, NULL, &issue);
+    g_autoptr(GVariant) handle = g_dbus_connection_call_sync(Bus(), BUS, PATH, CAST, method, args, NULL, 0, 30000, NULL, &issue);
     if (!handle) {
         *error = g_strdup_printf("Screen sharing portal: %s", issue->message);
     } else {
