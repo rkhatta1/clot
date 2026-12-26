@@ -153,7 +153,10 @@ Capture *CaptureOpen(Grant *g, Renderer *r, char **error) {
     int rc = -1;
     if (c->core) {
         c->stream = pw_stream_new(c->core, "clot", pw_properties_new(PW_KEY_MEDIA_TYPE, "Video", PW_KEY_MEDIA_CATEGORY, "Capture",
-                                                                     PW_KEY_MEDIA_ROLE, "Screen", NULL));
+                                                                     PW_KEY_MEDIA_ROLE, "Screen",
+                                                                     // Some desktops (COSMIC) deliver one picture per audio cycle. The usual
+                                                                     // 1024 samples would cap a 60 fps take at 46.9 pictures a second.
+                                                                     PW_KEY_NODE_LATENCY, "512/48000", NULL));
         pw_stream_add_listener(c->stream, &c->hook, &Events, c);
         g_autofree uint8_t *buffer = g_malloc(32768);
         struct spa_pod_builder b = SPA_POD_BUILDER_INIT(buffer, 32768);
