@@ -16,7 +16,7 @@ struct Renderer {
     GLuint pbo[2];
     GLsync fence[2];
     int frame;        // frames drawn so far; pbo[frame & 1] is written next
-    bool mapped, bgr;
+    bool mapped, bgr, alpha;
     float crop[4], blur[8][4];
     int blurs, w, h, stageW, stageH;
     char vendor[64];
@@ -165,11 +165,40 @@ void RenderCrop(Renderer *r, float x, float y, float w, float h) {
     memcpy(r->crop, c, sizeof c);
 }
 
+// GTK windows arrive inside a transparent margin meant for their shadow. Find
+// the solid part along the middle row and column. Desktops that leave the alpha
+// byte unset read as not solid in the middle, and are then taken as opaque.
+bool RenderSolid(Renderer *r, int *x, int *y, int *w, int *h) {
+    int sw = r->source.w, sh = r->source.h;
+    r->alpha = false;
+    g_autofree uint8_t *row = g_malloc(sw * 4), *column = g_malloc(sh * 4);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, r->source.fbo);
+    glReadPixels(0, sh / 2, sw, 1, GL_RGBA, GL_UNSIGNED_BYTE, row);
+    glReadPixels(sw / 2, 0, 1, sh, GL_RGBA, GL_UNSIGNED_BYTE, column);
+    int l = 0, t = 0, right = sw, bottom = sh;
+    while (l < sw && row[l * 4 + 3] < 250) l++;
+    while (right > l && row[right * 4 - 1] < 250) right--;
+    while (t < sh && column[t * 4 + 3] < 250) t++;
+    while (bottom > t && column[bottom * 4 - 1] < 250) bottom--;
+    if (right - l < sw / 2 || bottom - t < sh / 2) return false;
+    for (int i = l; i < right; i++)
+        if (row[i * 4 + 3] < 250) return false;
+    r->alpha = true;
+    *x = l;
+    *y = t;
+    *w = right - l;
+    *h = bottom - t;
+    return true;
+}
+void RenderAlpha(Renderer *r, bool on) { r->alpha = on; }
+
 static void Keep(Renderer *r, GLuint tex, int w, int h) {
     int cw = MAX(2, (int)lroundf(w * r->crop[2])), ch = MAX(2, (int)lroundf(h * r->crop[3]));
     Fit(&r->source, GL_RGBA8, cw, ch);
     glUseProgram(r->copy);
     glUniform4fv(U(r->copy, "crop"), 1, r->crop);
+    glUniform1f(U(r->copy, "opaque"), r->alpha ? 0 : 1);
     Draw(r->copy, tex, &r->source);
     if (!r->blurs) return;
     int sw = (cw + 3) / 4, sh = (ch + 3) / 4;

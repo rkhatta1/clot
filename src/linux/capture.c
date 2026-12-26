@@ -17,7 +17,7 @@ struct Capture {
     Renderer *renderer;
     Grant *grant;
     double cx, cy, first, last, gap;
-    struct spa_region region;
+    struct spa_region region, whole, solid; // whole: the last picture measured, solid: its visible part
     long frames, seen, inside; // cursor metadata: buffers carrying it, and with the pointer over the source
     char *failure;
     uint64_t mods[4][64];
@@ -186,6 +186,24 @@ static void UseMemory(Capture *c) {
     pw_stream_update_params(c->stream, params, Offers(c, &b, params));
 }
 
+static bool Take(Capture *c, struct spa_buffer *s, struct spa_region area) {
+    int w = c->format.size.width, h = c->format.size.height, i = Index(c->format.format);
+    if (i < 0) return false;
+    RenderCrop(c->renderer, (float)area.position.x / w, (float)area.position.y / h, (float)area.size.width / w, (float)area.size.height / h);
+    struct spa_data *d = &s->datas[0];
+    if (d->type == SPA_DATA_DmaBuf) {
+        Plane p[4];
+        for (unsigned k = 0; k < s->n_datas && k < 4; k++)
+            p[k] = (Plane){(int)s->datas[k].fd, s->datas[k].chunk->offset, s->datas[k].chunk->stride};
+        // Import with alpha even when it is called unused: margins need it.
+        return RenderImport(c->renderer, Formats[i | 1].drm, c->format.modifier, p, MIN(4, s->n_datas), w, h) ||
+               RenderImport(c->renderer, Formats[i].drm, c->format.modifier, p, MIN(4, s->n_datas), w, h);
+    }
+    int stride = d->chunk->stride ?: w * 4;
+    return d->data && (uint64_t)d->chunk->offset + (uint64_t)stride * h <= d->maxsize &&
+           RenderUpload(c->renderer, (uint8_t *)d->data + d->chunk->offset, w, h, stride, Formats[i].bgr);
+}
+
 Look CaptureTake(Capture *c) {
     Look look = {0};
     pw_thread_loop_lock(c->loop);
@@ -193,26 +211,23 @@ Look CaptureTake(Capture *c) {
     if (b) {
         c->latest = NULL;
         struct spa_buffer *s = b->buffer;
-        int w = c->format.size.width, h = c->format.size.height, i = Index(c->format.format);
+        int w = c->format.size.width, h = c->format.size.height;
         struct spa_meta_region *m = spa_buffer_find_meta_data(s, SPA_META_VideoCrop, sizeof *m);
         struct spa_region area = {.size = {w, h}};
         if (m && spa_meta_region_is_valid(m) && m->region.position.x >= 0 && m->region.position.y >= 0 &&
             m->region.position.x + m->region.size.width <= (unsigned)w && m->region.position.y + m->region.size.height <= (unsigned)h)
             area = m->region;
-        c->region = area;
-        RenderCrop(c->renderer, (float)area.position.x / w, (float)area.position.y / h, (float)area.size.width / w, (float)area.size.height / h);
-        if (s->datas[0].type == SPA_DATA_DmaBuf) {
-            Plane p[4];
-            for (unsigned k = 0; k < s->n_datas && k < 4; k++)
-                p[k] = (Plane){(int)s->datas[k].fd, s->datas[k].chunk->offset, s->datas[k].chunk->stride};
-            look.fresh = i >= 0 && RenderImport(c->renderer, Formats[i].drm, c->format.modifier, p, MIN(4, s->n_datas), w, h);
-            if (!look.fresh && !c->fell) UseMemory(c);
-        } else if (s->datas[0].data && i >= 0) {
-            struct spa_data *d = &s->datas[0];
-            int stride = d->chunk->stride ?: w * 4;
-            if ((uint64_t)d->chunk->offset + (uint64_t)stride * h <= d->maxsize)
-                look.fresh = RenderUpload(c->renderer, (uint8_t *)d->data + d->chunk->offset, w, h, stride, Formats[i].bgr);
+        if (memcmp(&area, &c->whole, sizeof area)) {
+            // A new size: measure where the window really is before framing it.
+            c->whole = c->solid = area;
+            RenderAlpha(c->renderer, true);
+            int x, y, sw, sh;
+            if (Take(c, s, area) && RenderSolid(c->renderer, &x, &y, &sw, &sh))
+                c->solid = (struct spa_region){{area.position.x + x, area.position.y + y}, {sw, sh}};
         }
+        c->region = area = c->solid;
+        look.fresh = Take(c, s, area);
+        if (!look.fresh && s->datas[0].type == SPA_DATA_DmaBuf && !c->fell) UseMemory(c);
         pw_stream_queue_buffer(c->stream, b);
         if (look.fresh) {
             c->width = area.size.width;

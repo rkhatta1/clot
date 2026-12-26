@@ -66,7 +66,7 @@ claude mcp add --transport stdio clot -- "$PWD/dist/clot" mcp
 | Encoder | VideoToolbox | VA-API or NVENC, x264 on the CPU as a last resort |
 | Sound | ScreenCaptureKit | PipeWire: the default output, the default microphone, or both |
 
-Measured on Pop!_OS 24.04 with COSMIC, an Intel iGPU and an RTX 4060 laptop, recording
+Measured on an early build, on Pop!_OS 24.04 with COSMIC, an Intel iGPU and an RTX 4060 laptop, recording
 1080p60 H.264 from a generated 1920 × 1200 picture for eight seconds each. 100% is one core.
 
 | Encoder | CPU | Resident memory | Its own share (PSS) |
@@ -74,8 +74,8 @@ Measured on Pop!_OS 24.04 with COSMIC, an Intel iGPU and an RTX 4060 laptop, rec
 | VA-API (Intel) | 12.7% | 164 MiB | 75 MiB |
 | NVENC (NVIDIA) | 19.2% | 312 MiB | 214 MiB |
 
-Tested on COSMIC only so far. GNOME and KDE offer the same portal, but nobody has
-tried them yet. Reports are welcome.
+Tested on COSMIC, and in CI on Ubuntu 24.04 with GNOME, where the machine has no GPU.
+KDE offers the same portal, but nobody has tried it yet. Reports are welcome.
 
 **What differs**
 

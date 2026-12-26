@@ -53,6 +53,8 @@ const char *RenderVendor(Renderer *r);
 int RenderModifiers(Renderer *r, uint32_t fourcc, uint64_t *out, int max);
 bool RenderUpload(Renderer *r, const void *pixels, int w, int h, int stride, bool bgr);
 bool RenderImport(Renderer *r, uint32_t fourcc, uint64_t modifier, const Plane *p, int planes, int w, int h);
+void RenderAlpha(Renderer *r, bool on);
+bool RenderSolid(Renderer *r, int *x, int *y, int *w, int *h);
 void RenderCrop(Renderer *r, float x, float y, float w, float h);
 // Draws a frame and hands back the previous one as NV12, or NULL when there is none yet.
 const uint8_t *RenderFrame(Renderer *r, const Scene *c);

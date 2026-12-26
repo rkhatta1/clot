@@ -76,6 +76,7 @@ try:
     result = json.loads(take.stdout.read()); print(json.dumps(result, indent=1), flush=True)
     assert "error" not in result, result["error"]
     assert result["frames"] == 6 * FPS and result["pointer_frames"] > 3 * FPS and result["zooms"] >= 1, "pointer or zoom missing"
+    assert result["source_width"] == r[2], f"shadow margin kept: {result['source_width']} for a window of {r[2]}"
     again = json.loads(subprocess.run([CLOT, "record", "--again", "--fps", str(FPS), "--duration", "2", "--json", "--out", f"{OUT}/again.mp4"], capture_output=True, text=True, timeout=60).stdout)
     print("again", again.get("error") or again["frames"], flush=True); assert again.get("frames") == 2 * FPS
 finally:

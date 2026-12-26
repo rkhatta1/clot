@@ -10,8 +10,8 @@ void main() { gl_Position = vec4(vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) *
 // Copy the visible part of a capture into clot's own texture, so the
 // compositor gets its buffer back at once.
 static const char *CopySrc = GLSL(
-uniform sampler2D src; uniform vec4 crop; uniform vec2 size; out vec4 o;
-void main() { o = vec4(texture(src, crop.xy + gl_FragCoord.xy / size * crop.zw).rgb, 1); }
+uniform sampler2D src; uniform vec4 crop; uniform vec2 size; uniform float opaque; out vec4 o;
+void main() { o = texture(src, crop.xy + gl_FragCoord.xy / size * crop.zw); o.a = max(o.a, opaque); }
 );
 
 static const char *ReduceSrc = GLSL(
@@ -80,7 +80,8 @@ void main() {
         vec2 uv = (q / b + pan) / zoom;
         bool blur = false;
         for (int i = 0; i < blurs; i++) blur = blur || (all(greaterThanEqual(uv, rects[i].xy)) && all(lessThan(uv, rects[i].zw)));
-        vec3 color = blur ? textureLod(soft, uv, 0.0).rgb : textureLod(src, uv, 0.0).rgb;
+        vec4 v = blur ? textureLod(soft, uv, 0.0) : textureLod(src, uv, 0.0);
+        vec3 color = v.rgb + (1.0 - v.a) * col;
         float age = pointer.z;
         if (age >= 0.0 && age < .53) {
             float t = age / .53;
