@@ -1,0 +1,15 @@
+name: macOS check
+on: {push: {branches: [mac-check]}}
+permissions: {contents: read}
+jobs:
+  test:
+    strategy: {fail-fast: false, matrix: {ref: [HEAD, d7aa660f760c4d234bd08fb8f72c8cb300f33085]}}
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - run: git checkout -q ${{ matrix.ref }} && make bootstrap
+      - run: make test
+      - run: "dist/clot record --again; echo exit $?; dist/clot mcp --again </dev/null; echo exit $?"
+        if: always()
