@@ -18,7 +18,7 @@ struct Capture {
     Grant *grant;
     double cx, cy, first, last, gap;
     struct spa_region region, whole, solid; // whole: the last picture measured, solid: its visible part
-    long frames, seen, inside; // cursor metadata: buffers carrying it, and with the pointer over the source
+    long asked, frames, seen, inside; // cursor metadata: buffers carrying it, and with the pointer over the source
     char *failure;
     uint64_t mods[4][64];
     int nmods[4];
@@ -58,9 +58,10 @@ static const struct spa_pod *Offer(struct spa_pod_builder *b, int i, const uint6
 
 static int Offers(Capture *c, struct spa_pod_builder *b, const struct spa_pod **out) {
     int n = 0;
+    // Formats with alpha come first (i ^ 1): without it, a GNOME window's see-through margin arrives as solid black.
     for (int i = 0; i < 4; i++)
-        if (c->nmods[i]) out[n++] = Offer(b, i, c->mods[i], c->nmods[i]);
-    for (int i = 0; i < 4; i++) out[n++] = Offer(b, i, NULL, 0);
+        if (c->nmods[i ^ 1]) out[n++] = Offer(b, i ^ 1, c->mods[i ^ 1], c->nmods[i ^ 1]);
+    for (int i = 0; i < 4; i++) out[n++] = Offer(b, i ^ 1, NULL, 0);
     return n;
 }
 
@@ -165,8 +166,21 @@ Capture *CaptureOpen(Grant *g, Renderer *r, char **error) {
         rc = pw_stream_connect(c->stream, PW_DIRECTION_INPUT, g->node, PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS, params, n);
     }
     pw_thread_loop_unlock(c->loop);
-    double until = Now() + 6;
-    while (rc >= 0 && !CaptureFrames(c, NULL, NULL, NULL) && !ClotInterrupted && !(*error = CaptureFailure(c)) && Now() < until) Pump(.005);
+    double until = Now() + 8, ask = Now() + 1;
+    while (rc >= 0 && !CaptureFrames(c, NULL, NULL, NULL) && !ClotInterrupted && !(*error = CaptureFailure(c)) && Now() < until) {
+        Pump(.005);
+        if (Now() < ask) continue;
+        // GNOME sends one picture when a stream starts, then nothing until the window changes. If that
+        // one was lost, a still window would never show up: pause and resume to be sent another.
+        for (int on = 0; on < 2; on++) {
+            pw_thread_loop_lock(c->loop);
+            pw_stream_set_active(c->stream, on);
+            pw_thread_loop_unlock(c->loop);
+            if (!on) Pump(.1);
+        }
+        ask = Now() + 1;
+        c->asked++;
+    }
     if (!*error && ClotInterrupted) *error = g_strdup("Recording cancelled before start.");
     if (!*error && (rc < 0 || !CaptureFrames(c, NULL, NULL, NULL))) *error = g_strdup("The source sent no picture. Make sure it is visible, then retry.");
     if (*error) {
@@ -265,7 +279,7 @@ void CaptureClose(Capture *c) {
     if (!c) return;
     pw_thread_loop_lock(c->loop);
     if (g_getenv("CLOT_DEBUG"))
-        fprintf(stderr, "clot: %ld frames, pointer metadata in %ld, over the source in %ld\n", c->frames, c->seen, c->inside);
+        fprintf(stderr, "clot: %ld frames, pointer metadata in %ld, over the source in %ld, asked again %ld times\n", c->frames, c->seen, c->inside, c->asked);
     if (c->latest) pw_stream_queue_buffer(c->stream, c->latest);
     c->latest = NULL;
     if (c->stream) pw_stream_destroy(c->stream);
