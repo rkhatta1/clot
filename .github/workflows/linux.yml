@@ -1,0 +1,26 @@
+name: Linux
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy clang lld pkg-config libglib2.0-dev libpipewire-0.3-dev \
+            libavcodec-dev libavformat-dev libavutil-dev libegl-dev libgles-dev
+      - run: sh scripts/build-linux.sh
+      - run: sh scripts/build-linux.sh test
+      - run: cc -std=c17 -Wall -Wextra -Werror tests/motion.c -o motion -lm && ./motion
+      - run: |
+          dist/clot --version
+          dist/clot doctor --json || true
+          dist/clot record --window x --json | grep Wayland
+          tar -C dist -czf clot-linux-x86_64.tar.gz clot -C .. LICENSE licenses packaging/70-clot-mouse.rules
+          sha256sum clot-linux-x86_64.tar.gz | tee clot-linux-x86_64.tar.gz.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clot-linux-x86_64
+          path: clot-linux-x86_64.tar.gz*
