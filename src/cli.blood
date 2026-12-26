@@ -22,12 +22,14 @@ priv fn usage() -> str {
       --blur x,y,w,h     Blur a normalized top-left region, repeat up to 8 times
       --out PATH         New .mp4 file in an existing directory
       --duration SEC     Stop automatically, including fractional seconds
+      --again            Linux: reuse the last approved source, no dialog
       --no-pointer       Hide the pointer and disable click effects
       --json             Print a machine-readable result
 
     Server options
       --allow-window ID  Permit one on-screen window for this session
       --allow-app NAME   Permit one app by exact name or bundle identifier
+      --again            Linux: reuse the last approved window for this session
       --output-dir DIR   Save new files here, defaulting to the current directory
 
     """
@@ -54,6 +56,7 @@ priv fn parse(args: Vec<str>) -> str fails { Usage } {
         let flag = if token.starts_with("--audio=") || token == "--mic" { "--audio" } else { token.clone() }
         let ok = match flag {
             "--display" | "--window" | "--no-pointer" => record,
+            "--again" => record || server,
             "--duration" | "--fps" | "--theme" | "--res" | "--codec" | "--out" | "--audio" | "--blur" => movie,
             "--allow-app" | "--allow-window" | "--output-dir" => server,
             "--json" => !server,
@@ -90,7 +93,7 @@ priv fn parse(args: Vec<str>) -> str fails { Usage } {
                 fail Usage { why: "expected none, system, mic or both for --audio" }
             }
             body.push(std.json.encode(mode))
-        } else if flag == "--display" || flag == "--json" || flag == "--no-pointer" {
+        } else if flag == "--display" || flag == "--json" || flag == "--no-pointer" || flag == "--again" {
             body.push("true")
         } else {
             if i == args.len() || args[i].is_empty() || args[i].starts_with("--") {
@@ -116,6 +119,9 @@ priv fn parse(args: Vec<str>) -> str fails { Usage } {
     }
     if seen.contains("--window") && seen.contains("--display") {
         fail Usage { why: "choose either --window or --display" }
+    }
+    if seen.contains("--window") && seen.contains("--again") {
+        fail Usage { why: "choose either --window or --again" }
     }
     if seen.contains("--allow-window") && seen.contains("--allow-app") {
         fail Usage { why: "choose either --allow-window or --allow-app" }
@@ -162,4 +168,11 @@ test "audio is opt-in and aliases share a single option" {
     assert (try parse(["record", "--audio", "music"])).is_err()
     assert (try parse(["demo", "--mic", "--audio=system"])).is_err()
     assert (try parse(["mcp", "--mic"])).is_err()
+}
+
+test "again reuses a source and never combines with a name" {
+    assert (parse(["record", "--again"]) ?? "!") == "{\"again\":true}"
+    assert (parse(["mcp", "--again"]) ?? "!") == "{\"again\":true}"
+    assert (try parse(["record", "--again", "--window", "Safari"])).is_err()
+    assert (try parse(["demo", "--again"])).is_err()
 }

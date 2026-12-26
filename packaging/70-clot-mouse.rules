@@ -1,0 +1,9 @@
+# Lets the person sitting at this computer read mouse and touchpad buttons, so
+# clot can zoom on real clicks. Keyboards are not matched and stay private.
+ACTION=="remove", GOTO="clot_end"
+SUBSYSTEM!="input", GOTO="clot_end"
+KERNEL!="event*", GOTO="clot_end"
+ENV{ID_INPUT_KEYBOARD}=="1", GOTO="clot_end"
+ENV{ID_INPUT_MOUSE}=="1", TAG+="uaccess"
+ENV{ID_INPUT_TOUCHPAD}=="1", TAG+="uaccess"
+LABEL="clot_end"

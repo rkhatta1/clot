@@ -10,5 +10,10 @@ Package {
             c_flags: ["-fobjc-arc", "-Wall", "-Wextra", "-Wno-c23-extensions", "-Wno-unused-parameter", "-Wno-deprecated-declarations", "-Os"]
             frameworks: ["Foundation", "AppKit", "ApplicationServices", "CoreGraphics", "CoreMedia", "CoreVideo", "ScreenCaptureKit", "AVFoundation", "VideoToolbox", "QuartzCore", "Metal"]
         }
+        linux: Link {
+            c_sources: ["linux/host.c", "linux/portal.c", "linux/capture.c", "linux/render.c", "linux/movie.c", "linux/audio.c", "linux/input.c"]
+            c_flags: ["-std=gnu2x", "-Wall", "-Wextra", "-Wno-unused-parameter", "-Wno-missing-field-initializers", "-Os"]
+            libs: ["gio-2.0", "gobject-2.0", "glib-2.0", "pipewire-0.3", "EGL", "GLESv2", "avformat", "avcodec", "avutil", "m"]
+        }
     }
 }

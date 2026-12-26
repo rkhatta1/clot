@@ -24,7 +24,7 @@ priv fn tools() -> str {
     fields.push("\"fps\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":60},")
     fields.push("\"res\":{\"type\":\"string\",\"enum\":[\"1080p\",\"4k\"]},")
     fields.push("\"theme\":{\"type\":\"string\",\"enum\":[\"blood\",\"minimal\",\"macos\"]},")
-    fields.push("\"audio\":{\"type\":\"string\",\"enum\":[\"none\",\"system\",\"mic\",\"both\"],\"default\":\"none\",\"description\":\"Optional app/system sound or default microphone. Mic and both require existing macOS Microphone permission.\"},")
+    fields.push("\"audio\":{\"type\":\"string\",\"enum\":[\"none\",\"system\",\"mic\",\"both\"],\"default\":\"none\",\"description\":\"Optional app/system sound or default microphone. On macOS, mic and both require existing Microphone permission.\"},")
     let origin = "{\"type\":\"number\",\"minimum\":0,\"exclusiveMaximum\":1}"
     let extent = "{\"type\":\"number\",\"exclusiveMinimum\":0,\"maximum\":1}"
     let rect = "\"x\":$origin,\"y\":$origin,\"w\":$extent,\"h\":$extent"
