@@ -16,8 +16,9 @@ jobs:
       - run: sh scripts/build-linux.sh
       - run: |
           export XDG_RUNTIME_DIR=$(mktemp -d); chmod 700 "$XDG_RUNTIME_DIR"
+          export XDG_CURRENT_DESKTOP=GNOME XDG_SESSION_TYPE=wayland WAYLAND_DISPLAY=clot-0 GDK_BACKEND=wayland GTK_A11Y=none
           unset DBUS_SESSION_BUS_ADDRESS
-          dbus-run-session -- /usr/bin/python3 tests/gnome.py out
+          set -o pipefail; dbus-run-session -- /usr/bin/python3 tests/gnome.py out 2>&1 | grep -v dbus-daemon
       - if: always()
         run: tail -n 25 out/*.log; ls -la out
       - uses: actions/upload-artifact@v4
