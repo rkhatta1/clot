@@ -11,6 +11,7 @@ CLOT = os.environ.get("CLOT", "dist/clot")
 os.environ.update(XDG_CURRENT_DESKTOP="GNOME", XDG_SESSION_TYPE="wayland", XDG_SESSION_DESKTOP="gnome", WAYLAND_DISPLAY="clot-0", GDK_BACKEND="wayland")
 bus = Gio.bus_get_sync(Gio.BusType.SESSION)
 started = []
+FPS = 15  # CI has no GPU: 1080p is drawn and encoded on four CPU cores
 
 def run(*a, log):
     p = subprocess.Popen(a, stdout=open(f"{OUT}/{log}.log", "w"), stderr=subprocess.STDOUT); started.append(p); return p
@@ -58,7 +59,7 @@ try:
     wait("test window", lambda: js("global.get_window_actors().some(a => a.meta_window.title == 'clot test window')") is True)
     print(subprocess.run([CLOT, "doctor"], capture_output=True, text=True).stdout, flush=True)
     hand = Input(); js("Main.overview.hide()"); time.sleep(1.5); shot("1-desktop")
-    take = subprocess.Popen([CLOT, "record", "--duration", "6", "--json", "--out", f"{OUT}/gnome.mp4"], stdout=subprocess.PIPE, stderr=open(f"{OUT}/clot.log", "w"), text=True, env={**os.environ, "CLOT_DEBUG": "1"})
+    take = subprocess.Popen([CLOT, "record", "--fps", str(FPS), "--duration", "6", "--json", "--out", f"{OUT}/gnome.mp4"], stdout=subprocess.PIPE, stderr=open(f"{OUT}/clot.log", "w"), text=True, env={**os.environ, "CLOT_DEBUG": "1"})
     dialog = "global.get_window_actors().map(a => a.meta_window).filter(w => w.title != 'clot test window').map(w => { let r = w.get_frame_rect(); return [r.x, r.y, r.width, r.height, w.title]; })"
     wait("sharing dialog", lambda: js(dialog)); time.sleep(2); print("dialog", js(dialog), flush=True); shot("2-dialog")
     x, y, w, h, _ = js(dialog)[0]
@@ -74,8 +75,8 @@ try:
             if take.poll() is not None: break
     result = json.loads(take.stdout.read()); print(json.dumps(result, indent=1), flush=True)
     assert "error" not in result, result["error"]
-    assert result["frames"] == 360 and result["pointer_frames"] > 180 and result["zooms"] >= 1, "pointer or zoom missing"
-    again = json.loads(subprocess.run([CLOT, "record", "--again", "--duration", "2", "--json", "--out", f"{OUT}/again.mp4"], capture_output=True, text=True, timeout=60).stdout)
-    print("again", again.get("error") or again["frames"], flush=True); assert again.get("frames") == 120
+    assert result["frames"] == 6 * FPS and result["pointer_frames"] > 3 * FPS and result["zooms"] >= 1, "pointer or zoom missing"
+    again = json.loads(subprocess.run([CLOT, "record", "--again", "--fps", str(FPS), "--duration", "2", "--json", "--out", f"{OUT}/again.mp4"], capture_output=True, text=True, timeout=60).stdout)
+    print("again", again.get("error") or again["frames"], flush=True); assert again.get("frames") == 2 * FPS
 finally:
     for p in reversed(started): p.terminate()
