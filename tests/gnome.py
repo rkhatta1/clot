@@ -35,7 +35,7 @@ class Input:
     N, I = "org.gnome.Mutter.RemoteDesktop", "org.gnome.Mutter.RemoteDesktop.Session"
     def __init__(self):
         self.path, = call(self.N, "/org/gnome/Mutter/RemoteDesktop", self.N, "CreateSession")
-        call(self.N, self.path, self.I, "Start"); self.x = self.y = 0; self.rel(-5000, -5000)
+        call(self.N, self.path, self.I, "Start"); self.x = self.y = 0; self.rel(-5000, -5000); self.rel(960, 1000); self.x, self.y = 960, 1000
     def rel(self, dx, dy): call(self.N, self.path, self.I, "NotifyPointerMotionRelative", GLib.Variant("(dd)", (dx, dy)))
     def to(self, x, y, seconds=.4):
         n, x0, y0 = max(1, int(seconds * 60)), self.x, self.y
@@ -48,6 +48,7 @@ class Input:
         for down in (True, False): call(self.N, self.path, self.I, "NotifyKeyboardKeycode", GLib.Variant("(ub)", (code, down))); time.sleep(.06)
 
 try:
+    subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "enable-hot-corners", "false"], check=True)
     run("pipewire", log="pipewire"); run("wireplumber", log="wireplumber")
     run("gnome-shell", "--headless", "--wayland", "--no-x11", "--unsafe-mode", "--wayland-display", "clot-0", "--virtual-monitor", "1920x1080", log="gnome-shell")
     wait("gnome-shell", lambda: call("org.gnome.Shell", "/org/gnome/Shell", "org.freedesktop.DBus.Properties", "Get", GLib.Variant("(ss)", ("org.gnome.Shell", "ShellVersion"))))
@@ -56,16 +57,18 @@ try:
     run(sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "gnome_window.py"), log="window")
     wait("test window", lambda: js("global.get_window_actors().some(a => a.meta_window.title == 'clot test window')") is True)
     print(subprocess.run([CLOT, "doctor"], capture_output=True, text=True).stdout, flush=True)
-    hand = Input(); time.sleep(1); shot("1-desktop")
+    hand = Input(); js("Main.overview.hide()"); time.sleep(1.5); shot("1-desktop")
     take = subprocess.Popen([CLOT, "record", "--duration", "6", "--json", "--out", f"{OUT}/gnome.mp4"], stdout=subprocess.PIPE, stderr=open(f"{OUT}/clot.log", "w"), text=True, env={**os.environ, "CLOT_DEBUG": "1"})
     dialog = "global.get_window_actors().map(a => a.meta_window).filter(w => w.title != 'clot test window').map(w => { let r = w.get_frame_rect(); return [r.x, r.y, r.width, r.height, w.title]; })"
     wait("sharing dialog", lambda: js(dialog)); time.sleep(2); print("dialog", js(dialog), flush=True); shot("2-dialog")
     x, y, w, h, _ = js(dialog)[0]
-    for fx, fy in json.loads(os.environ.get("CLOT_CLICKS", "[[0.5,0.45],[0.9,0.06]]")):
+    for fx, fy in json.loads(os.environ.get("CLOT_CLICKS", "[[0.5,0.38],[0.93,0.045]]")):
         hand.to(x + w * fx, y + h * fy); time.sleep(.3); hand.click(); time.sleep(.8)
     shot("3-answered")
     r = js("(() => { let r = global.get_window_actors().map(a => a.meta_window).find(w => w.title == 'clot test window').get_frame_rect(); return [r.x, r.y, r.width, r.height]; })()")
+    end = time.time() + 45
     while take.poll() is None:
+        if time.time() > end: take.terminate(); sys.exit("the take never finished")
         for fx, fy in ((.25, .3), (.75, .7), (.5, .5)):
             hand.to(r[0] + r[2] * fx, r[1] + r[3] * fy, .5); time.sleep(.6)
             if take.poll() is not None: break

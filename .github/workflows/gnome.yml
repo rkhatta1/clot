@@ -1,11 +1,14 @@
 name: GNOME on Wayland
-on: [push, workflow_dispatch]
+on:
+  workflow_dispatch:
+  push:
+    branches: [gnome-test]
 permissions:
   contents: read
 jobs:
   record:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -18,7 +21,7 @@ jobs:
           export XDG_RUNTIME_DIR=$(mktemp -d); chmod 700 "$XDG_RUNTIME_DIR"
           export XDG_CURRENT_DESKTOP=GNOME XDG_SESSION_TYPE=wayland WAYLAND_DISPLAY=clot-0 GDK_BACKEND=wayland GTK_A11Y=none
           unset DBUS_SESSION_BUS_ADDRESS
-          set -o pipefail; dbus-run-session -- /usr/bin/python3 tests/gnome.py out 2>&1 | grep -v dbus-daemon
+          set +e; timeout 180 dbus-run-session -- /usr/bin/python3 tests/gnome.py out > run.txt 2>&1; code=$?; grep -v dbus-daemon run.txt; exit $code
       - if: always()
         run: tail -n 25 out/*.log; ls -la out
       - uses: actions/upload-artifact@v4
